@@ -12,8 +12,7 @@
 #   3. Cria Ingest Pipeline
 #   4. Cria Index + Mapping
 #   5. Importa os logs usando Bulk API
-#   6. Cria Data View no Kibana
-#   7. Importa o Dashboard no Kibana
+#   6. Importa o Dashboard no Kibana (que ja traz o Data View "ufw_logs")
 #
 # Elasticsearch/Kibana:
 #   7.12.1
@@ -611,53 +610,18 @@ echo "📊 Documentos no índice: $COUNT"
 
 
 # ============================================================
-# 5/5 - DATA VIEW
+# 5/5 - DASHBOARD (+ Data View)
 # ============================================================
+#
+# Obs.: NAO criamos um index-pattern "ufw_logs" separado aqui de proposito.
+# O dashboard.json ja traz o seu proprio index-pattern "ufw_logs", e as
+# visualizacoes o referenciam por id. Criar um segundo index-pattern com o
+# MESMO titulo "ufw_logs" faz o TSVB (que resolve o indice pelo titulo)
+# ficar ambiguo e retornar "No results found" no card "Count by Port".
 
 echo ""
 echo "------------------------------------------------------------"
-echo "5/6 - Criando Data View no Kibana"
-echo "------------------------------------------------------------"
-echo ""
-
-
-DATA_VIEW_RESPONSE=$(curl -sS \
-    -X POST \
-    "${KIBANA_URL}/api/saved_objects/index-pattern/${INDEX_NAME}?overwrite=true" \
-    -H "kbn-xsrf: true" \
-    -H "Content-Type: application/json" \
-    -d "{
-      \"attributes\": {
-        \"title\": \"${INDEX_NAME}\",
-        \"timeFieldName\": \"@timestamp\"
-      }
-    }"
-)
-
-
-# Verifica resultado (sem imprimir a resposta JSON inteira)
-if echo "$DATA_VIEW_RESPONSE" | \
-    grep -q '"type":"index-pattern"'; then
-
-    echo "✅ Data View criado:"
-    echo "   $INDEX_NAME"
-
-else
-
-    echo "⚠️  Não foi possível confirmar a criação do Data View."
-    echo "    Resposta do Kibana:"
-    echo "    $DATA_VIEW_RESPONSE"
-
-fi
-
-
-# ============================================================
-# 6/6 - DASHBOARD
-# ============================================================
-
-echo ""
-echo "------------------------------------------------------------"
-echo "6/6 - Importando Dashboard no Kibana"
+echo "5/5 - Importando Dashboard no Kibana"
 echo "------------------------------------------------------------"
 echo ""
 
