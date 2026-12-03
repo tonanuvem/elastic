@@ -1,0 +1,90 @@
+# ============================================================
+# Lab Elastic 9.x — Agent Builder (LLM local via Ollama) + APM via OpenTelemetry
+#
+# Recomendado: VM com >= 16 GB de RAM (ex.: AWS r5.large).
+# Em 8 GB o modelo 7b (necessario para tool-calling) nao cabe junto do
+# ES+Kibana e o ES comeca a dar timeout. Validado durante o desenvolvimento.
+#
+# Suba com:  bash run.sh   (dentro desta pasta llm/)
+# ============================================================
+services:
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.6
+    container_name: es9
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=true
+      - xpack.security.http.ssl.enabled=false
+      - xpack.security.transport.ssl.enabled=false
+      - xpack.license.self_generated.type=trial
+      - ELASTIC_PASSWORD=changeme
+      - "ES_JAVA_OPTS=-Xms2g -Xmx2g"
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+    ports: [ "9200:9200" ]
+    networks: [elk9]
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.6
+    container_name: kib9
+    environment:
+      - ELASTICSEARCH_HOSTS=http://es9:9200
+      - ELASTICSEARCH_USERNAME=kibana_system
+      - ELASTICSEARCH_PASSWORD=changeme
+      # Chaves de criptografia: formato MAIUSCULO_UNDERSCORE (o Kibana nao le o
+      # formato com pontos via env). Sem a primeira, o Agent Builder falha com
+      # "Encrypted Saved Objects ... missing encryption key".
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=fiaplabencryptionkey32charslong00
+      - XPACK_SECURITY_ENCRYPTIONKEY=fiaplabsecurityencryptionkey32chars0
+      - XPACK_REPORTING_ENCRYPTIONKEY=fiaplabreportingencryptionkey32chars0
+    ports: [ "5601:5601" ]
+    depends_on: [elasticsearch]
+    networks: [elk9]
+
+  # LLM local (OpenAI-compativel) para o Agent Builder.
+  # O modelo e baixado pelo setup (ollama pull), nao no build.
+  ollama:
+    image: ollama/ollama
+    container_name: ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    ports: [ "11434:11434" ]
+    networks: [elk9]
+
+  # APM Server recebendo OTLP (traces/metrics/logs) do app Node.js (EDOT).
+  apm-server:
+    image: docker.elastic.co/apm/apm-server:9.5.6
+    container_name: apm9
+    command: >
+      apm-server -e
+        -E output.elasticsearch.hosts=["http://es9:9200"]
+        -E output.elasticsearch.username=elastic
+        -E output.elasticsearch.password=changeme
+        -E apm-server.host=0.0.0.0:8200
+        -E apm-server.kibana.enabled=true
+        -E apm-server.kibana.host=http://kib9:5601
+        -E apm-server.kibana.username=elastic
+        -E apm-server.kibana.password=changeme
+    ports: [ "8200:8200" ]
+    depends_on: [elasticsearch]
+    networks: [elk9]
+
+  # App FIAP Node.js instrumentado com OpenTelemetry (EDOT), exporta OTLP.
+  app-fiap:
+    build:
+      context: ../app-client-nodejs-apm/
+    container_name: app-fiap
+    environment:
+      - OTEL_SERVICE_NAME=aplicacao-fiap-nodejs-v2
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://apm9:8200
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_RESOURCE_ATTRIBUTES=service.version=2.0.0,deployment.environment=lab
+    ports: [ "3001:3000" ]
+    depends_on: [apm-server]
+    networks: [elk9]
+
+volumes:
+  ollama_data:
+
+networks:
+  elk9: {}

@@ -1,19 +1,25 @@
 'use strict'
 
-// Verifica se há variável de ambiente 
-var APM = process.env.APM ? process.env.APM : "apm-server"
+// ============================================================
+// Aplicacao FIAP Node.js instrumentada com OpenTelemetry (EDOT)
+//
+// A instrumentacao e carregada ANTES deste arquivo, via:
+//   node --require @elastic/opentelemetry-node server.js
+// (veja package.json -> scripts.start e o Dockerfile)
+//
+// Configuracao por variaveis de ambiente OTEL_* (definidas no
+// docker-compose), por exemplo:
+//   OTEL_SERVICE_NAME=aplicacao-fiap-nodejs-v2
+//   OTEL_EXPORTER_OTLP_ENDPOINT=http://apm-server:8200
+//   OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+//
+// Antes este app usava o agente classico 'elastic-apm-node'.
+// Agora usa o padrao OpenTelemetry (EDOT) exportando via OTLP.
+// ============================================================
 
-var apm = require('elastic-apm-node').start({
-  frameworkName: 'express',
-  frameworkVersion: '4.16.1',
-  serviceName: 'aplicacao-fiap-nodejs-v2',
-//  serverUrl: 'http://apm-server:8200',
-  serverUrl: 'http://'+APM+':8200',
-  flushInterval: 1,
-  maxQueueSize: 1,
-  apiRequestTime: "50ms",
-//  ignoreUrls: ['/healthcheck']
-})
+// API do OpenTelemetry para criar spans customizados
+const { trace } = require('@opentelemetry/api')
+const tracer = trace.getTracer('app-fiap', '2.0.0')
 
 var express = require('express');
 var app = express();
@@ -52,15 +58,19 @@ app.get("/bar", function(req, res) {
   });
 });
 
+// Spans customizados via OpenTelemetry (equivalente ao antigo apm.startSpan).
+// startActiveSpan deixa o span "extra" aninhado dentro do span "bar".
 function bar_route () {
-    var span = apm.startSpan('app.bar.Cerveja_acabou', 'custom')
+  tracer.startActiveSpan('app.bar.Cerveja_acabou', function (span) {
     extra_route()
     span.end()
+  })
 }
 
 function extra_route () {
-    var span = apm.startSpan('app.extra.pegar_no_Vizinho', 'custom')
+  tracer.startActiveSpan('app.extra.pegar_no_Vizinho', function (span) {
     span.end()
+  })
 }
 
 app.get("/erro", function(req, res, next) {
