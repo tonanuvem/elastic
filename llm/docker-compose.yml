@@ -89,15 +89,12 @@ services:
       - ./apm-server.yml:/usr/share/apm-server/apm-server.yml:ro
     ports: [ "8200:8200" ]
     # So sobe depois do ES saudavel (senao sai com erro e o app pega ENOTFOUND).
+    # Obs.: a imagem do apm-server NAO tem curl/wget, entao nao da para um
+    # healthcheck HTTP; o app abaixo depende de service_started e o EDOT ja
+    # reexporta OTLP com retry se o apm-server ainda estiver subindo.
     depends_on:
       elasticsearch:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "curl -s http://localhost:8200/ >/dev/null 2>&1 || exit 1"]
-      interval: 15s
-      timeout: 10s
-      retries: 20
-      start_period: 30s
     networks: [elk9]
 
   # App FIAP Node.js instrumentado com OpenTelemetry (EDOT), exporta OTLP.
@@ -112,10 +109,11 @@ services:
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_RESOURCE_ATTRIBUTES=service.version=3.0.0,deployment.environment=lab
     ports: [ "3001:3000" ]
-    # So sobe depois do APM Server saudavel (evita ENOTFOUND apm9 no boot).
+    # Sobe depois do APM Server iniciar (service_started; a imagem do apm-server
+    # nao tem curl para um healthcheck HTTP). O EDOT reexporta OTLP com retry.
     depends_on:
       apm-server:
-        condition: service_healthy
+        condition: service_started
     networks: [elk9]
 
 volumes:
