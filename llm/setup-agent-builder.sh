@@ -38,18 +38,21 @@ for i in $(seq 1 60); do
 done
 
 echo "==> Definindo senha do kibana_system..."
+# O Kibana reconecta sozinho assim que a senha e definida (NAO precisa restart;
+# reiniciar so adicionava um boot lento que estourava a espera).
 curl -s $AUTH -X POST "$ES_URL/_security/user/kibana_system/_password" \
   -H "Content-Type: application/json" -d '{"password":"changeme"}' >/dev/null
-# Reinicia o Kibana para reconectar com a nova senha (idempotente)
-docker restart kib9 >/dev/null 2>&1 || true
 
-echo "==> Aguardando Kibana..."
-for i in $(seq 1 60); do
+echo "==> Aguardando Kibana (boot inicial pode levar alguns minutos)..."
+KB_OK=0
+for i in $(seq 1 90); do
   code=$(curl -s -o /dev/null -w "%{http_code}" $AUTH "$KB_URL/api/status" 2>/dev/null)
-  [ "$code" = "200" ] && { echo "    OK"; break; }
+  [ "$code" = "200" ] && { echo "    OK"; KB_OK=1; break; }
   sleep 4
-  [ "$i" = 60 ] && { echo "ERRO: Kibana nao respondeu"; exit 1; }
 done
+if [ "$KB_OK" != "1" ]; then
+  echo "AVISO: Kibana ainda nao respondeu 200 (segue mesmo assim; verifique 'docker logs kib9')."
+fi
 
 echo "==> Baixando modelo no Ollama: $MODEL (pode demorar)..."
 for i in $(seq 1 40); do docker exec ollama ollama --version >/dev/null 2>&1 && break; sleep 5; done
@@ -65,6 +68,11 @@ curl -s $AUTH -X PUT "$ES_URL/_inference/chat_completion/$INFER_ID" \
 try:
     d=json.load(sys.stdin); print("    inference_id:",d.get("inference_id"),"| erro:",d.get("error"))
 except Exception: print("    (resposta inesperada)")' 2>/dev/null || true
+
+echo "==> Aquecendo o modelo (carrega na RAM; 1a chamada e a mais lenta)..."
+curl -s "http://localhost:11434/v1/chat/completions" -H "Content-Type: application/json" \
+  -d "{\"model\":\"$MODEL\",\"messages\":[{\"role\":\"user\",\"content\":\"ok\"}],\"max_tokens\":5,\"keep_alive\":\"30m\"}" \
+  --max-time 300 >/dev/null 2>&1 && echo "    modelo quente" || echo "    (warmup falhou; o modelo carrega na 1a chamada)"
 
 echo "==> Carregando indice demo 'vendas'..."
 curl -s $AUTH -X DELETE "$ES_URL/vendas" >/dev/null 2>&1 || true

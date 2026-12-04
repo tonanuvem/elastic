@@ -2,8 +2,11 @@
 # Lab Elastic 9.x — Agent Builder (LLM local via Ollama) + APM via OpenTelemetry
 #
 # Recomendado: VM com >= 16 GB de RAM (ex.: AWS r5.large).
-# Em 8 GB o modelo 7b (necessario para tool-calling) nao cabe junto do
-# ES+Kibana e o ES comeca a dar timeout. Validado durante o desenvolvimento.
+#
+# Nota de desempenho: em 2 vCPU (teto do AWS Academy) o prefill do LLM e lento
+# (~87s para ~600 tokens no 7B). O Agent Builder (tool-calling) pode estourar o
+# timeout; para uso interativo real, prefira um LLM hospedado. Chat simples e as
+# metricas/traces de APM funcionam normalmente.
 #
 # Suba com:  bash run.sh   (dentro desta pasta llm/)
 # ============================================================
@@ -11,6 +14,7 @@ services:
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.5.6
     container_name: es9
+    restart: unless-stopped
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=true
@@ -22,11 +26,18 @@ services:
     ulimits:
       memlock: { soft: -1, hard: -1 }
     ports: [ "9200:9200" ]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -u elastic:changeme http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 10s
+      retries: 40
+      start_period: 60s
     networks: [elk9]
 
   kibana:
     image: docker.elastic.co/kibana/kibana:9.5.6
     container_name: kib9
+    restart: unless-stopped
     environment:
       - ELASTICSEARCH_HOSTS=http://es9:9200
       - ELASTICSEARCH_USERNAME=kibana_system
@@ -38,14 +49,28 @@ services:
       - XPACK_SECURITY_ENCRYPTIONKEY=fiaplabsecurityencryptionkey32chars0
       - XPACK_REPORTING_ENCRYPTIONKEY=fiaplabreportingencryptionkey32chars0
     ports: [ "5601:5601" ]
-    depends_on: [elasticsearch]
+    # Espera o ES ficar saudavel (evita loop de reconexao no boot).
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -u elastic:changeme http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 40
+      start_period: 120s
     networks: [elk9]
 
   # LLM local (OpenAI-compativel) para o Agent Builder.
-  # O modelo e baixado pelo setup (ollama pull), nao no build.
+  # OLLAMA_MAX_LOADED_MODELS=1 evita carregar 2 modelos ao mesmo tempo (foi o que
+  # estourou a RAM/swap ao trocar de modelo). KEEP_ALIVE mantem o modelo quente.
   ollama:
     image: ollama/ollama
     container_name: ollama
+    restart: unless-stopped
+    environment:
+      - OLLAMA_KEEP_ALIVE=30m
+      - OLLAMA_MAX_LOADED_MODELS=1
     volumes:
       - ollama_data:/root/.ollama
     ports: [ "11434:11434" ]
@@ -58,11 +83,21 @@ services:
   apm-server:
     image: docker.elastic.co/apm/apm-server:9.5.6
     container_name: apm9
+    restart: unless-stopped
     command: ["--strict.perms=false"]
     volumes:
       - ./apm-server.yml:/usr/share/apm-server/apm-server.yml:ro
     ports: [ "8200:8200" ]
-    depends_on: [elasticsearch]
+    # So sobe depois do ES saudavel (senao sai com erro e o app pega ENOTFOUND).
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s http://localhost:8200/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
     networks: [elk9]
 
   # App FIAP Node.js instrumentado com OpenTelemetry (EDOT), exporta OTLP.
@@ -70,13 +105,17 @@ services:
     build:
       context: ../app-client-nodejs-apm/
     container_name: app-fiap
+    restart: unless-stopped
     environment:
       - OTEL_SERVICE_NAME=aplicacao-fiap-nodejs-v2
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://apm9:8200
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_RESOURCE_ATTRIBUTES=service.version=2.0.0,deployment.environment=lab
     ports: [ "3001:3000" ]
-    depends_on: [apm-server]
+    # So sobe depois do APM Server saudavel (evita ENOTFOUND apm9 no boot).
+    depends_on:
+      apm-server:
+        condition: service_healthy
     networks: [elk9]
 
 volumes:

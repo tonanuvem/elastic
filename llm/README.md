@@ -77,5 +77,22 @@ curl http://localhost:3001/erro    # captura de erro/exception
 - LLM: modelos `:free` do OpenRouter ou **ficam 429 (Gemma)** ou **emitem `reasoning`**
   que o parser do ES 9.5.6 rejeita; Bedrock é bloqueado no AWS Academy; modelos pagos
   exigem crédito. Por isso o lab usa **Ollama local**.
-- Tool-calling precisa de modelo forte: **`qwen2.5:3b` não chama tools**; **`qwen2.5:7b`
-  funciona mas precisa de RAM (≥16 GB)**.
+- Tool-calling precisa de modelo forte: **`qwen2.5:3b` não chama tools**; **`qwen2.5:7b`/`14b`
+  cabem em 16 GB**.
+- **Veredito do 2 vCPU (AWS Academy):** o teto do Learner Lab é `.large` (2 vCPU). Medido na
+  r5.large: prefill de **~600 tokens leva ~87s** no 7B (~7 tok/s). Com isso, o **Agent Builder
+  (tool-calling)** estoura o timeout do `agentBuilder.task-handler` em praticamente toda chamada,
+  independente do modelo (3b/7b/14b) ou de agente enxuto. **Chat simples funciona** (ex.: "2+2=4"),
+  mas o **fluxo agêntico (tools) não é viável localmente em 2 vCPU**.
+  - Por quê: a velocidade de prefill ∝ parâmetros ativos e número de vCPU; o Academy limita a
+    2 vCPU por VM. Distribuir em vários nós (llama.cpp RPC / distributed-llama, como no
+    `k8s-exemplos/llm`) **não reduz a latência de uma única chamada** (o próprio repo mediu:
+    distribuir modelo que cabe é neutro/−29%).
+  - Alavancas locais (marginais): modelo **MoE de poucos parâmetros ativos** (`gpt-oss-20b`,
+    ~3,6B ativos → prefill ~2× mais rápido) + **agente com poucas tools** + aumentar o timeout.
+  - Caminho confiável para tool-calling: **LLM hospedado rápido** (ex.: OpenRouter pago
+    `openai/gpt-4o-mini`, ou Gemini Flash) — basta apontar o `url`/`api_key` do inference endpoint.
+
+### APM / OpenTelemetry — estado
+- Migração para EDOT concluída; **métricas do app confirmadas no Elastic APM** (pipeline
+  app→APM Server→ES via OTLP validado). Traces: em ajuste fino de ingestão.
