@@ -4,7 +4,9 @@
 #
 # Recomendado: VM com >= 16 GB de RAM (ex.: AWS r5.large).
 # ============================================================
-cd "$(dirname "$0")"
+# Diretorio deste script (absoluto) — robusto mesmo se o cwd mudar/sumir.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
 
 echo "============================================================"
 echo "  ELASTIC 9.x — Agent Builder (Ollama) + APM OpenTelemetry"
@@ -15,7 +17,7 @@ docker compose up -d --build
 
 echo ""
 echo "Configurando (senha, modelo, inference endpoint, dados demo)..."
-bash setup-agent-builder.sh
+bash "$SCRIPT_DIR/setup-agent-builder.sh"
 
 echo ""
 echo "Gerando trafego no app para popular o APM (OTel/OTLP)..."

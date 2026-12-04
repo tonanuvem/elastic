@@ -1,0 +1,9 @@
+# APM Server 9.x — recebe OTLP (traces/metrics/logs) do app Node.js (EDOT)
+# e grava no Elasticsearch. Sem auth de ingestao (lab): o app envia OTLP sem token.
+apm-server:
+  host: "0.0.0.0:8200"
+
+output.elasticsearch:
+  hosts: ["http://es9:9200"]
+  username: "elastic"
+  password: "changeme"

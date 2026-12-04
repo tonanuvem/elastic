@@ -52,19 +52,15 @@ services:
     networks: [elk9]
 
   # APM Server recebendo OTLP (traces/metrics/logs) do app Node.js (EDOT).
+  # Config via arquivo montado (a imagem ja tem 'apm-server' como entrypoint;
+  # passar 'apm-server' no command dava "unknown command"). --strict.perms=false
+  # evita o erro de permissao do arquivo de config montado por bind.
   apm-server:
     image: docker.elastic.co/apm/apm-server:9.5.6
     container_name: apm9
-    command: >
-      apm-server -e
-        -E output.elasticsearch.hosts=["http://es9:9200"]
-        -E output.elasticsearch.username=elastic
-        -E output.elasticsearch.password=changeme
-        -E apm-server.host=0.0.0.0:8200
-        -E apm-server.kibana.enabled=true
-        -E apm-server.kibana.host=http://kib9:5601
-        -E apm-server.kibana.username=elastic
-        -E apm-server.kibana.password=changeme
+    command: ["--strict.perms=false"]
+    volumes:
+      - ./apm-server.yml:/usr/share/apm-server/apm-server.yml:ro
     ports: [ "8200:8200" ]
     depends_on: [elasticsearch]
     networks: [elk9]
