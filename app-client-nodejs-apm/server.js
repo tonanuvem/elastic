@@ -9,7 +9,7 @@
 //
 // Configuracao por variaveis de ambiente OTEL_* (definidas no
 // docker-compose), por exemplo:
-//   OTEL_SERVICE_NAME=aplicacao-fiap-nodejs-v2
+//   OTEL_SERVICE_NAME=aplicacao_fiap_nodejs_v3
 //   OTEL_EXPORTER_OTLP_ENDPOINT=http://apm-server:8200
 //   OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 //
@@ -19,7 +19,7 @@
 
 // API do OpenTelemetry para criar spans customizados
 const { trace } = require('@opentelemetry/api')
-const tracer = trace.getTracer('app-fiap', '2.0.0')
+const tracer = trace.getTracer('app-fiap', '3.0.0')
 
 var express = require('express');
 var app = express();

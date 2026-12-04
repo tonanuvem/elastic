@@ -107,10 +107,10 @@ services:
     container_name: app-fiap
     restart: unless-stopped
     environment:
-      - OTEL_SERVICE_NAME=aplicacao-fiap-nodejs-v2
+      - OTEL_SERVICE_NAME=aplicacao_fiap_nodejs_v3
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://apm9:8200
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
-      - OTEL_RESOURCE_ATTRIBUTES=service.version=2.0.0,deployment.environment=lab
+      - OTEL_RESOURCE_ATTRIBUTES=service.version=3.0.0,deployment.environment=lab
     ports: [ "3001:3000" ]
     # So sobe depois do APM Server saudavel (evita ENOTFOUND apm9 no boot).
     depends_on:

@@ -61,7 +61,7 @@ O app `app-client-nodejs-apm` foi **migrado de `elastic-apm-node` para OpenTelem
 - Exporta OTLP para o APM Server via `OTEL_EXPORTER_OTLP_ENDPOINT=http://apm9:8200`.
 
 Gere tráfego e veja no Kibana → **Observability → APM** o serviço
-`aplicacao-fiap-nodejs-v2`:
+`aplicacao_fiap_nodejs_v3`:
 
 ```bash
 curl http://localhost:3001/        # request raiz
